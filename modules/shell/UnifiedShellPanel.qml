@@ -139,6 +139,9 @@ PanelWindow {
                 item: barContent.visible ? barContent.barHitbox : null
             },
             Region {
+                item: barContent.visible ? barContent.barSecondaryHitbox : null
+            },
+            Region {
                 item: notchContent.notchHitbox
             },
             Region {

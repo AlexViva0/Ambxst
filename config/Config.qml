@@ -573,6 +573,7 @@ Singleton {
             property bool containBar: false
             property bool keepBarShadow: false
             property bool keepBarBorder: false
+            property bool cornerTabs: false
         }
     }
 

@@ -72,8 +72,11 @@ Item {
     // Hover state with delay to prevent flickering
     property bool hoverActive: false
 
+    // Corner tabs mode: top-left & top-right notched pestañas instead of full bar background
+    readonly property bool useCornerTabs: (Config.bar && Config.bar.cornerTabs !== undefined ? Config.bar.cornerTabs : false) && root.barPosition === "top"
+
     // Track if mouse is over bar area
-    readonly property bool isMouseOverBar: barMouseArea.containsMouse
+    readonly property bool isMouseOverBar: (root.useCornerTabs && root.reveal) ? (leftTabHover.hovered || rightTabHover.hovered) : barMouseArea.containsMouse
 
     // Check if notch hover is active (for synchronized reveal when bar is at same side)
     // NOTE: We access Visibilities.notchPanels directly because UnifiedShellPanel registers itself as the panel ref
@@ -203,7 +206,36 @@ Item {
     readonly property bool shadowsEnabled: Config.showBackground && (!actualContainBar || (Config.bar && Config.bar.keepBarShadow !== undefined ? Config.bar.keepBarShadow : false))
 
     // The hitbox for the mask
-    property alias barHitbox: barMouseArea
+    readonly property Item barHitbox: (root.useCornerTabs && root.reveal) ? leftTabHitbox : barMouseArea
+    readonly property Item barSecondaryHitbox: (root.useCornerTabs && root.reveal) ? rightTabHitbox : null
+
+    Item {
+        id: leftTabHitbox
+        x: root.frameOffset
+        y: root.frameOffset
+        width: leftCornerTab.bodyWidth
+        height: bar.height
+        visible: root.useCornerTabs && root.reveal
+
+        HoverHandler {
+            id: leftTabHover
+            enabled: root.useCornerTabs && root.reveal
+        }
+    }
+
+    Item {
+        id: rightTabHitbox
+        x: root.width - width - root.frameOffset
+        y: root.frameOffset
+        width: rightCornerTab.bodyWidth
+        height: bar.height
+        visible: root.useCornerTabs && root.reveal
+
+        HoverHandler {
+            id: rightTabHover
+            enabled: root.useCornerTabs && root.reveal
+        }
+    }
 
     // MouseArea for hover detection - contains bar content (like Dock)
     MouseArea {
@@ -356,10 +388,50 @@ Item {
                 }
             ]
 
+            CornerTabBg {
+                id: leftCornerTab
+                side: "left"
+                visible: root.useCornerTabs
+                z: -1
+                x: 0
+                y: 0
+                bodyWidth: (horizontalLoader.item ? horizontalLoader.item.leftGroupWidth : 0) + 20
+                bodyHeight: bar.height
+
+                Behavior on bodyWidth {
+                    enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
+                    NumberAnimation {
+                        duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+
+            CornerTabBg {
+                id: rightCornerTab
+                side: "right"
+                visible: root.useCornerTabs
+                z: -1
+                anchors.right: parent.right
+                y: 0
+                bodyWidth: (horizontalLoader.item ? horizontalLoader.item.rightGroupWidth : 0) + 20
+                bodyHeight: bar.height
+
+                Behavior on bodyWidth {
+                    enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
+                    NumberAnimation {
+                        duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+
             BarBg {
                 id: barBg
                 anchors.fill: parent
                 position: root.barPosition
+                hideBackground: root.useCornerTabs
+                flushToEdges: root.useCornerTabs
 
                 Loader {
                     id: horizontalLoader
@@ -370,100 +442,108 @@ Item {
 
                         // Obtener referencia al notch de esta pantalla
                         readonly property var notchContainer: Visibilities.getNotchForScreen(root.screen.name)
+                        readonly property alias leftGroupWidth: leftGroup.implicitWidth
+                        readonly property alias rightGroupWidth: rightGroup.implicitWidth
 
-                        LauncherButton {
-                            id: launcherButton
-                            startRadius: root.outerRadius
-                            endRadius: root.innerRadius
-                            enableShadow: root.shadowsEnabled
-                        }
+                        RowLayout {
+                            id: leftGroup
+                            spacing: 4
+                            Layout.leftMargin: root.useCornerTabs ? 4 : 0
 
-                        Workspaces {
-                            orientation: root.orientation
-                            bar: QtObject {
-                                property var screen: root.screen
+                            LauncherButton {
+                                id: launcherButton
+                                startRadius: root.outerRadius
+                                endRadius: root.innerRadius
+                                enableShadow: root.shadowsEnabled
                             }
-                            startRadius: root.innerRadius
-                            endRadius: root.innerRadius
-                        }
 
-                        LayoutSelectorButton {
-                            id: layoutSelectorButton
-                            bar: root
-                            layerEnabled: root.shadowsEnabled
-                            startRadius: root.innerRadius
-                            endRadius: (root.pinButtonVisible) ? root.innerRadius : (root.dockAtStart ? root.innerRadius : root.outerRadius)
-                        }
+                            Workspaces {
+                                orientation: root.orientation
+                                bar: QtObject {
+                                    property var screen: root.screen
+                                }
+                                startRadius: root.innerRadius
+                                endRadius: root.innerRadius
+                            }
 
-                        // Pin button (horizontal)
-                        Loader {
-                            active: (Config.bar && Config.bar.showPinButton !== undefined ? Config.bar.showPinButton : true)
-                            visible: active
-                            Layout.alignment: Qt.AlignVCenter
+                            LayoutSelectorButton {
+                                id: layoutSelectorButton
+                                bar: root
+                                layerEnabled: root.shadowsEnabled
+                                startRadius: root.innerRadius
+                                endRadius: (root.pinButtonVisible) ? root.innerRadius : (root.dockAtStart ? root.innerRadius : root.outerRadius)
+                            }
 
-                            sourceComponent: Button {
-                                id: pinButton
-                                implicitWidth: 36
-                                implicitHeight: 36
+                            // Pin button (horizontal)
+                            Loader {
+                                active: (Config.bar && Config.bar.showPinButton !== undefined ? Config.bar.showPinButton : true)
+                                visible: active
+                                Layout.alignment: Qt.AlignVCenter
 
-                                background: StyledRect {
-                                    id: pinButtonBg
-                                    variant: root.pinned ? "primary" : "bg"
-                                    enableShadow: root.shadowsEnabled
-                                    
-                                    // PinButton is typically last in group 1 (unless IntegratedDock follows at start)
-                                    property real startRadius: root.innerRadius
-                                    property real endRadius: root.dockAtStart ? root.innerRadius : root.outerRadius
-                                    
-                                    topLeftRadius: startRadius
-                                    bottomLeftRadius: startRadius
-                                    topRightRadius: endRadius
-                                    bottomRightRadius: endRadius
+                                sourceComponent: Button {
+                                    id: pinButton
+                                    implicitWidth: 36
+                                    implicitHeight: 36
 
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        color: Styling.srItem("overprimary")
-                                        opacity: root.pinned ? 0 : (pinButton.pressed ? 0.5 : (pinButton.hovered ? 0.25 : 0))
-                                        radius: (parent.radius !== undefined ? parent.radius : 0)
+                                    background: StyledRect {
+                                        id: pinButtonBg
+                                        variant: root.pinned ? "primary" : "bg"
+                                        enableShadow: root.shadowsEnabled
+                                        
+                                        // PinButton is typically last in group 1 (unless IntegratedDock follows at start)
+                                        property real startRadius: root.innerRadius
+                                        property real endRadius: root.dockAtStart ? root.innerRadius : root.outerRadius
+                                        
+                                        topLeftRadius: startRadius
+                                        bottomLeftRadius: startRadius
+                                        topRightRadius: endRadius
+                                        bottomRightRadius: endRadius
 
-                                        Behavior on opacity {
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            color: Styling.srItem("overprimary")
+                                            opacity: root.pinned ? 0 : (pinButton.pressed ? 0.5 : (pinButton.hovered ? 0.25 : 0))
+                                            radius: (parent.radius !== undefined ? parent.radius : 0)
+
+                                            Behavior on opacity {
+                                                enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
+                                                NumberAnimation {
+                                                    duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    contentItem: Text {
+                                        text: Icons.pin
+                                        font.family: Icons.font
+                                        font.pixelSize: 18
+                                        color: root.pinned ? pinButtonBg.item : (pinButton.pressed ? Colors.background : (Styling.srItem("overprimary") || Colors.foreground))
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+
+                                        rotation: root.pinned ? 0 : 45
+                                        Behavior on rotation {
                                             enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
                                             NumberAnimation {
                                                 duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
                                             }
                                         }
-                                    }
-                                }
 
-                                contentItem: Text {
-                                    text: Icons.pin
-                                    font.family: Icons.font
-                                    font.pixelSize: 18
-                                    color: root.pinned ? pinButtonBg.item : (pinButton.pressed ? Colors.background : (Styling.srItem("overprimary") || Colors.foreground))
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-
-                                    rotation: root.pinned ? 0 : 45
-                                    Behavior on rotation {
-                                        enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
-                                        NumberAnimation {
-                                            duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
+                                        Behavior on color {
+                                            enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
+                                            ColorAnimation {
+                                                duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
+                                            }
                                         }
                                     }
 
-                                    Behavior on color {
-                                        enabled: (Config.animDuration !== undefined ? Config.animDuration : 0) > 0
-                                        ColorAnimation {
-                                            duration: (Config.animDuration !== undefined ? Config.animDuration : 0) / 2
-                                        }
+                                    onClicked: root.pinned = !root.pinned
+
+                                    StyledToolTip {
+                                        show: pinButton.hovered
+                                        tooltipText: root.pinned ? I18n.t("bar.tooltip.unpin_bar") : I18n.t("bar.tooltip.pin_bar")
                                     }
-                                }
-
-                                onClicked: root.pinned = !root.pinned
-
-                                StyledToolTip {
-                                    show: pinButton.hovered
-                                    tooltipText: root.pinned ? I18n.t("bar.tooltip.unpin_bar") : I18n.t("bar.tooltip.pin_bar")
                                 }
                             }
                         }
@@ -508,56 +588,62 @@ Item {
                             visible: !(root.orientation === "horizontal" && integratedDockEnabled)
                         }
 
-                        PresetsButton {
-                            id: presetsButton
-                            startRadius: root.dockAtEnd ? root.innerRadius : root.outerRadius
-                            endRadius: root.innerRadius
-                            enableShadow: root.shadowsEnabled
-                        }
+                        RowLayout {
+                            id: rightGroup
+                            spacing: 4
+                            Layout.rightMargin: root.useCornerTabs ? 4 : 0
 
-                        ToolsButton {
-                            id: toolsButton
-                            startRadius: root.innerRadius
-                            endRadius: root.innerRadius
-                            enableShadow: root.shadowsEnabled
-                        }
+                            PresetsButton {
+                                id: presetsButton
+                                startRadius: root.dockAtEnd ? root.innerRadius : root.outerRadius
+                                endRadius: root.innerRadius
+                                enableShadow: root.shadowsEnabled
+                            }
 
-                        SysTray {
-                            bar: root
-                            enableShadow: root.shadowsEnabled
-                            startRadius: root.innerRadius
-                            endRadius: root.innerRadius
-                        }
+                            ToolsButton {
+                                id: toolsButton
+                                startRadius: root.innerRadius
+                                endRadius: root.innerRadius
+                                enableShadow: root.shadowsEnabled
+                            }
 
-                        ControlsButton {
-                            id: controlsButton
-                            bar: root
-                            layerEnabled: root.shadowsEnabled
-                            startRadius: root.innerRadius
-                            endRadius: root.innerRadius
-                        }
+                            SysTray {
+                                bar: root
+                                enableShadow: root.shadowsEnabled
+                                startRadius: root.innerRadius
+                                endRadius: root.innerRadius
+                            }
 
-                        Bar.BatteryIndicator {
-                            id: batteryIndicator
-                            bar: root
-                            layerEnabled: root.shadowsEnabled
-                            startRadius: root.innerRadius
-                            endRadius: root.innerRadius
-                        }
+                            ControlsButton {
+                                id: controlsButton
+                                bar: root
+                                layerEnabled: root.shadowsEnabled
+                                startRadius: root.innerRadius
+                                endRadius: root.innerRadius
+                            }
 
-                        Clock {
-                            id: clockComponent
-                            bar: root
-                            layerEnabled: root.shadowsEnabled
-                            startRadius: root.innerRadius
-                            endRadius: root.innerRadius
-                        }
+                            Bar.BatteryIndicator {
+                                id: batteryIndicator
+                                bar: root
+                                layerEnabled: root.shadowsEnabled
+                                startRadius: root.innerRadius
+                                endRadius: root.innerRadius
+                            }
 
-                        PowerButton {
-                            id: powerButton
-                            startRadius: root.innerRadius
-                            endRadius: root.outerRadius
-                            enableShadow: root.shadowsEnabled
+                            Clock {
+                                id: clockComponent
+                                bar: root
+                                layerEnabled: root.shadowsEnabled
+                                startRadius: root.innerRadius
+                                endRadius: root.innerRadius
+                            }
+
+                            PowerButton {
+                                id: powerButton
+                                startRadius: root.innerRadius
+                                endRadius: root.outerRadius
+                                enableShadow: root.shadowsEnabled
+                            }
                         }
                     }
                 }

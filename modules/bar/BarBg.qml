@@ -8,6 +8,8 @@ import qs.config
 Item {
     id: root
     required property string position
+    property bool hideBackground: false
+    property bool flushToEdges: false
 
     default property alias content: contentContainer.data
 
@@ -27,14 +29,14 @@ Item {
     readonly property int padding: bgOpacity < 0.01 ? 0 : 4
 
     // Combined outer margin for screen/frame edges
-    // This margin (4px) should only exist when bar is floating (!effectiveContainBar)
-    readonly property int outerMargin: !effectiveContainBar ? 4 : 0
+    // This margin (4px) should only exist when bar is floating (!effectiveContainBar && !flushToEdges)
+    readonly property int outerMargin: (!effectiveContainBar && !flushToEdges) ? 4 : 0
 
     // StyledRect expanded that covers bar + corners
     StyledRect {
         id: barBackground
         variant: "barbg"
-        visible: Config.showBackground
+        visible: Config.showBackground && !root.hideBackground
         radius: Styling.radius(effectiveContainBar ? 4 : 0)
         enableBorder: !effectiveContainBar || (Config.bar.keepBarBorder ?? false)
 

@@ -45,13 +45,13 @@ Item {
     readonly property bool screenNotchOpen: visibilities ? (visibilities.launcher || visibilities.dashboard || visibilities.powermenu || visibilities.tools) : false
     readonly property bool hasActiveNotifications: Notifications.popupList.length > 0
 
-    property int defaultHeight: Config.showBackground ? (screenNotchOpen || hasActiveNotifications ? Math.max(stackContainer.height, 44) : 44) : (screenNotchOpen || hasActiveNotifications ? Math.max(stackContainer.height, 40) : 40)
+    property int defaultHeight: Config.showBackground ? (screenNotchOpen || hasActiveNotifications || FocusService.active ? Math.max(stackContainer.height, 44) : 44) : (screenNotchOpen || hasActiveNotifications || FocusService.active ? Math.max(stackContainer.height, 40) : 40)
     property int islandHeight: screenNotchOpen || hasActiveNotifications || FocusService.active ? Math.max(stackContainer.height, 36) : 36
 
     readonly property string position: Config.notchPosition ?? "top"
 
     // Corner size calculation for dynamic width (only for default theme)
-    readonly property int cornerSize: Config.roundness > 0 ? Config.roundness + 4 : 0
+    readonly property int cornerSize: Config.roundness > 0 ? Math.min(Config.roundness + 4, Math.floor(implicitHeight / 2)) : 0
     readonly property int totalCornerWidth: Config.notchTheme === "default" ? cornerSize * 2 : 0
 
     implicitWidth: screenNotchOpen ? Math.max(stackContainer.width + totalCornerWidth, 290) : stackContainer.width + totalCornerWidth
@@ -96,7 +96,8 @@ Item {
         enableBorder: false // No usar border de StyledRect, el Canvas se encarga
         animateRadius: false // Custom animation below
 
-        property int defaultRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : Config.roundness + 4) : 0
+        property int targetDefaultRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : (FocusService.active ? Config.roundness + 12 : Config.roundness + 4)) : 0
+        property int defaultRadius: Math.min(targetDefaultRadius, Math.max(0, notchContainer.implicitHeight - notchContainer.cornerSize))
 
         topLeftRadius: notchContainer.position === "bottom" ? defaultRadius : 0
         topRightRadius: notchContainer.position === "bottom" ? defaultRadius : 0
@@ -166,7 +167,7 @@ Item {
             anchors.top: notchContainer.position === "top" ? parent.top : undefined
             anchors.bottom: notchContainer.position === "bottom" ? parent.bottom : undefined
             anchors.left: parent.left
-            width: Config.notchTheme === "default" && Config.roundness > 0 ? Config.roundness + 4 : 0
+            width: Config.notchTheme === "default" ? notchContainer.cornerSize : 0
             height: width
 
             RoundCorner {
@@ -199,7 +200,7 @@ Item {
             anchors.top: notchContainer.position === "top" ? parent.top : undefined
             anchors.bottom: notchContainer.position === "bottom" ? parent.bottom : undefined
             anchors.right: parent.right
-            width: Config.notchTheme === "default" && Config.roundness > 0 ? Config.roundness + 4 : 0
+            width: Config.notchTheme === "default" ? notchContainer.cornerSize : 0
             height: width
 
             RoundCorner {
@@ -218,7 +219,8 @@ Item {
         width: parent.implicitWidth - totalCornerWidth
         height: parent.implicitHeight
 
-        property int defaultRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : Config.roundness + 4) : 0
+        property int targetDefaultRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : (FocusService.active ? Config.roundness + 12 : Config.roundness + 4)) : 0
+        property int defaultRadius: Math.min(targetDefaultRadius, Math.max(0, notchContainer.implicitHeight - notchContainer.cornerSize))
         property int islandRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : (FocusService.active ? Config.roundness + 12 : Config.roundness + 4)) : 0
 
         // Helper function to check if we're actually showing the DefaultView
@@ -501,7 +503,7 @@ Item {
             var offset = borderWidth / 2;
 
             // "Corner" radius (the smooth connection to the screen edge)
-            var rCorner = Config.roundness > 0 ? Config.roundness + 4 : 0;
+            var rCorner = notchContainer.cornerSize;
             var wCenter = notchRect.width;
 
             ctx.beginPath();
@@ -511,7 +513,7 @@ Item {
                 var br = notchRect.bottomRightRadius;
                 var yBottom = height - offset;
 
-                if (rCorner > 0) {
+                if (rCorner > offset) {
                     // Start at top-left, adjusted inward
                     ctx.moveTo(offset, offset);
                     // Left top corner arc - center at (offset, rCorner), radius reduced by offset
@@ -522,21 +524,26 @@ Item {
                     ctx.lineTo(rCorner, rCorner);
                 }
                 // Left vertical line down
-                ctx.lineTo(rCorner, yBottom - bl);
+                var yLeftLineEnd = Math.max(rCorner, yBottom - bl);
+                ctx.lineTo(rCorner, yLeftLineEnd);
                 // Bottom left corner
-                if (bl > 0) {
+                if (bl - offset > 0) {
                     ctx.arcTo(rCorner, yBottom, rCorner + bl, yBottom, bl - offset);
+                } else {
+                    ctx.lineTo(rCorner, yBottom);
                 }
                 // Bottom horizontal line
                 ctx.lineTo(rCorner + wCenter - br, yBottom);
                 // Bottom right corner
-                if (br > 0) {
-                    ctx.arcTo(rCorner + wCenter, yBottom, rCorner + wCenter, yBottom - br, br - offset);
+                if (br - offset > 0) {
+                    ctx.arcTo(rCorner + wCenter, yBottom, rCorner + wCenter, Math.max(rCorner, yBottom - br), br - offset);
+                } else {
+                    ctx.lineTo(rCorner + wCenter, yBottom);
                 }
                 // Right vertical line up
                 ctx.lineTo(rCorner + wCenter, rCorner);
                 // Right top corner arc - center at (width - offset, rCorner), from 180° to 270°
-                if (rCorner > 0) {
+                if (rCorner > offset) {
                     ctx.arc(width - offset, rCorner, rCorner - offset, Math.PI, 3 * Math.PI / 2);
                 }
             } else { // Bottom position
