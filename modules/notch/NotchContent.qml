@@ -150,9 +150,9 @@ Item {
 
     Timer {
         id: hoverDashboardOpenTimer
-        interval: 350
+        interval: MprisController.activePlayer !== null ? 550 : 350
         onTriggered: {
-            if (root.isMouseOverNotch && !root.screenNotchOpen && !root.hasActiveNotifications && !FocusService.active) {
+            if (root.isMouseOverNotch && !root.screenNotchOpen && !root.hasActiveNotifications && !FocusService.active && !Visibilities.playerMenuOpen) {
                 Visibilities.setActiveModule("dashboard");
                 root.dashboardOpenedByHover = true;
             }
@@ -163,6 +163,10 @@ Item {
         id: hoverDashboardCloseTimer
         interval: 450
         onTriggered: {
+            if (Visibilities.playerMenuOpen || FocusService.inputFocused) {
+                hoverDashboardCloseTimer.restart();
+                return;
+            }
             if (!root.isMouseOverNotch && root.dashboardOpenedByHover && root.screenVisibilities && root.screenVisibilities.dashboard)
                 Visibilities.setActiveModule("");
             root.dashboardOpenedByHover = false;

@@ -219,7 +219,7 @@ Item {
         height: parent.implicitHeight
 
         property int defaultRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : Config.roundness + 4) : 0
-        property int islandRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : Config.roundness + 4) : 0
+        property int islandRadius: Config.roundness > 0 ? (screenNotchOpen || hasActiveNotifications ? Config.roundness + 20 : (FocusService.active ? Config.roundness + 12 : Config.roundness + 4)) : 0
 
         // Helper function to check if we're actually showing the DefaultView
         function isActuallyShowingDefault() {
@@ -260,8 +260,8 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
                     duration: Config.animDuration
-                    easing.type: screenNotchOpen || hasActiveNotifications ? Easing.OutBack : Easing.OutQuart
-                    easing.overshoot: screenNotchOpen || hasActiveNotifications ? 1.2 : 1.0
+                    easing.type: screenNotchOpen || hasActiveNotifications || FocusService.active ? Easing.OutBack : Easing.OutQuart
+                    easing.overshoot: screenNotchOpen || hasActiveNotifications || FocusService.active ? 1.2 : 1.0
                 }
             }
 
@@ -269,8 +269,8 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
                     duration: Config.animDuration
-                    easing.type: screenNotchOpen || hasActiveNotifications ? Easing.OutBack : Easing.OutQuart
-                    easing.overshoot: screenNotchOpen || hasActiveNotifications ? 1.2 : 1.0
+                    easing.type: screenNotchOpen || hasActiveNotifications || FocusService.active ? Easing.OutBack : Easing.OutQuart
+                    easing.overshoot: screenNotchOpen || hasActiveNotifications || FocusService.active ? 1.2 : 1.0
                 }
             }
 
@@ -278,8 +278,8 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
                     duration: Config.animDuration
-                    easing.type: screenNotchOpen || hasActiveNotifications ? Easing.OutBack : Easing.OutQuart
-                    easing.overshoot: screenNotchOpen || hasActiveNotifications ? 1.2 : 1.0
+                    easing.type: screenNotchOpen || hasActiveNotifications || FocusService.active ? Easing.OutBack : Easing.OutQuart
+                    easing.overshoot: screenNotchOpen || hasActiveNotifications || FocusService.active ? 1.2 : 1.0
                 }
             }
 
@@ -287,8 +287,8 @@ Item {
                 enabled: Config.animDuration > 0
                 NumberAnimation {
                     duration: Config.animDuration
-                    easing.type: screenNotchOpen || hasActiveNotifications ? Easing.OutBack : Easing.OutQuart
-                    easing.overshoot: screenNotchOpen || hasActiveNotifications ? 1.2 : 1.0
+                    easing.type: screenNotchOpen || hasActiveNotifications || FocusService.active ? Easing.OutBack : Easing.OutQuart
+                    easing.overshoot: screenNotchOpen || hasActiveNotifications || FocusService.active ? 1.2 : 1.0
                 }
             }
         }

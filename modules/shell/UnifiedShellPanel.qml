@@ -31,11 +31,14 @@ PanelWindow {
     // Dynamic keyboard focus: Exclusive when a notch module is open (so text fields work),
     // None otherwise (so compositor receives normal input).
     WlrLayershell.keyboardFocus: {
-        if (notchContent.screenNotchOpen) {
+        if (notchContent.screenNotchOpen || FocusService.inputFocused) {
             return WlrKeyboardFocus.Exclusive;
         }
         if (assistantSidebar.active && assistantSidebar.wantsFocus) {
             return WlrKeyboardFocus.Exclusive;
+        }
+        if (FocusService.active && notchContent.isMouseOverNotch) {
+            return WlrKeyboardFocus.OnDemand;
         }
         return WlrKeyboardFocus.None;
     }

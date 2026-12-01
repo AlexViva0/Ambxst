@@ -37,9 +37,9 @@ Item {
 
     // --- Modo foco (estilo isla con temporizador) ---
     readonly property bool focusMode: FocusService.active && !hasActiveNotifications
-    readonly property bool focusPanelOpen: focusMode && expandedState && !(Config.notch.disableHoverExpansion ?? true)
+    readonly property bool focusPanelOpen: focusMode && (expandedState || FocusService.inputFocused) && !(Config.notch.disableHoverExpansion ?? true)
     readonly property real focusIslandHeight: 68
-    readonly property real focusPanelHeight: 246
+    readonly property real focusPanelHeight: 272
 
     Timer {
         id: mediaHoverTimer
@@ -72,12 +72,12 @@ Item {
     }
 
     // Computed dimensions
-    readonly property real mainRowContentWidth: 200 + userInfo.width + separator1.width + separator2.width + notifIndicator.width + (mainRow.spacing * 4) + mainRowMargin
+    readonly property real mainRowContentWidth: 200 + userInfo.width + separator1.width + separator2.width + focusButton.width + notifIndicator.width + (mainRow.spacing * 5) + mainRowMargin
     readonly property real mainRowHeight: Config.showBackground ? (Config.notchTheme === "island" ? 36 : 44) : (Config.notchTheme === "island" ? 36 : 40)
     readonly property real notificationMinWidth: expandedState ? 420 : 320
     readonly property real notificationContainerHeight: notificationView.implicitHeight + notificationPaddingTop + notificationPaddingBottom
 
-    implicitWidth: Math.round(focusMode ? (focusPanelOpen ? 620 : 480) : ((hasActiveNotifications || mediaHoverExpanded) ? Math.max(notificationMinWidth + (notificationPadding * 2), mainRowContentWidth) : mainRowContentWidth))
+    implicitWidth: Math.round(focusMode ? (focusPanelOpen ? 640 : 480) : ((hasActiveNotifications || mediaHoverExpanded) ? Math.max(notificationMinWidth + (notificationPadding * 2), mainRowContentWidth) : mainRowContentWidth))
 
     implicitHeight: focusMode ? focusIslandHeight + (focusPanelOpen ? focusPanelHeight : 0) : (hasActiveNotifications ? mainRowHeight + notificationContainerHeight : mainRowHeight)
 
@@ -187,7 +187,7 @@ Item {
 
             CompactPlayer {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - userInfo.width - separator1.width - separator2.width - notifIndicator.width - (parent.spacing * 4)
+                width: parent.width - userInfo.width - separator1.width - separator2.width - focusButton.width - notifIndicator.width - (parent.spacing * 5)
                 height: 32
                 player: activePlayer
                 notchHovered: expandedState
@@ -197,6 +197,48 @@ Item {
                 id: separator2
                 vert: true
                 anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Item {
+                id: focusButton
+                implicitWidth: 24
+                implicitHeight: 24
+                width: 24
+                height: 24
+                anchors.verticalCenter: parent.verticalCenter
+
+                Text {
+                    anchors.centerIn: parent
+                    text: Icons.timer
+                    font.family: Icons.font
+                    font.pixelSize: 16
+                    color: focusBtnArea.containsMouse ? Colors.primary : Colors.overBackground
+
+                    Behavior on color {
+                        enabled: Config.animDuration > 0
+                        ColorAnimation { duration: Config.animDuration / 2 }
+                    }
+                }
+
+                Rectangle {
+                    visible: FocusService.pendingToday.length > 0
+                    width: 5
+                    height: 5
+                    radius: 3
+                    color: Colors.primary
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.topMargin: 2
+                    anchors.rightMargin: 2
+                }
+
+                MouseArea {
+                    id: focusBtnArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: FocusService.startQuick()
+                }
             }
 
             NotificationIndicator {

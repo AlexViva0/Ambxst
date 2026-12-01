@@ -21,6 +21,7 @@ Singleton {
     property double endsAtMs: 0       // válido si running
     property int pausedRemaining: 0   // válido si !running
     property double nowMs: Date.now()
+    property bool inputFocused: false
 
     readonly property bool active: totalSecs > 0
     readonly property int remaining: !active ? 0 : (running ? Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000)) : pausedRemaining)
@@ -33,6 +34,7 @@ Singleton {
     readonly property string endsAtText: Qt.formatTime(new Date(nowMs + remaining * 1000), "HH:mm")
     // Minutos por defecto: los del pomodoro de Ambxst
     readonly property int defaultMinutes: Math.max(1, Math.round((Config.system.pomodoro.workTime || 1500) / 60))
+    property int selectedMinutes: defaultMinutes
 
     // ---- Datos ----
     // tasks: { id, title, time:"HH:mm"|"", color, done, doneAt, day:"yyyy-MM-dd" }
@@ -68,7 +70,7 @@ Singleton {
     function start(newTitle, minutes, fromTaskId) {
         title = newTitle || "Foco";
         taskId = fromTaskId || "";
-        totalSecs = Math.max(1, Math.round((minutes || defaultMinutes) * 60));
+        totalSecs = Math.max(1, Math.round((minutes || selectedMinutes || defaultMinutes) * 60));
         nowMs = Date.now();
         endsAtMs = nowMs + totalSecs * 1000;
         running = true;
@@ -76,7 +78,27 @@ Singleton {
     }
     function startTask(id) {
         const t = tasks.find(x => x.id === id);
-        if (t) start(t.title, defaultMinutes, t.id);
+        if (t) start(t.title, selectedMinutes || defaultMinutes, t.id);
+    }
+    function startQuick(minutes) {
+        const mins = minutes || selectedMinutes || defaultMinutes;
+        if (nextTask !== null) {
+            start(nextTask.title, mins, nextTask.id);
+        } else {
+            start("Sesión de foco", mins, "");
+        }
+    }
+    function extend(minutes) {
+        if (!active) return;
+        const addSecs = Math.max(1, Math.round((minutes || 5) * 60));
+        totalSecs += addSecs;
+        if (running) {
+            endsAtMs += addSecs * 1000;
+        } else {
+            pausedRemaining += addSecs;
+        }
+        nowMs = Date.now();
+        save();
     }
     function toggle() {
         if (!active) return;
@@ -205,6 +227,7 @@ Singleton {
         function toggle(): void { root.toggle(); }
         function done(): void { root.done(false); }
         function cancel(): void { root.cancel(); }
+        function extend(minutes: int): void { root.extend(minutes); }
         function add(text: string): void { root.addTask(text); }
     }
 }

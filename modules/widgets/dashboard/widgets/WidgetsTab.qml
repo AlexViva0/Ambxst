@@ -61,11 +61,7 @@ Rectangle {
                         Layout.preferredHeight: width
                     }
 
-                    StyledRect {
-                        variant: "pane"
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 150
-                    }
+                    FocusWidget {}
                 }
             }
         }

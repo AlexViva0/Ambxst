@@ -94,7 +94,7 @@ Item {
                 variant: "primary"
                 radius: Styling.radius(4)
                 width: root.contentWidth
-                height: 64
+                height: 68
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.top: titlebar.bottom
                 anchors.topMargin: 8
@@ -103,23 +103,32 @@ Item {
                 readonly property var net: NetworkService.active
                 readonly property int strength: net ? net.strength : NetworkService.networkStrength
                 readonly property string ssid: net ? net.ssid : NetworkService.networkName
+                readonly property color cardInk: Styling.srItem("primary")
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 14
                     spacing: 12
 
-                    Text {
-                        text: currentCard.strength > 80 ? Icons.wifiHigh : currentCard.strength > 55 ? Icons.wifiMedium : currentCard.strength > 30 ? Icons.wifiLow : Icons.wifiNone
-                        font.family: Icons.font
-                        font.pixelSize: 26
-                        color: Styling.srItem("primary")
+                    Rectangle {
+                        Layout.preferredWidth: 38
+                        Layout.preferredHeight: 38
+                        radius: 19
+                        color: Qt.alpha(currentCard.cardInk, 0.14)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: currentCard.strength > 80 ? Icons.wifiHigh : currentCard.strength > 55 ? Icons.wifiMedium : currentCard.strength > 30 ? Icons.wifiLow : Icons.wifiNone
+                            font.family: Icons.font
+                            font.pixelSize: 22
+                            color: currentCard.cardInk
+                        }
                     }
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 0
+                        spacing: 4
 
                         Text {
                             Layout.fillWidth: true
@@ -127,20 +136,100 @@ Item {
                             font.family: Config.theme.font
                             font.pixelSize: Config.theme.fontSize + 2
                             font.weight: Font.Bold
-                            color: Styling.srItem("primary")
+                            color: currentCard.cardInk
                             elide: Text.ElideRight
                         }
 
-                        Text {
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: (NetworkService.wifiStatus === "limited" ? I18n.t("wifi.limited") : I18n.t("wifi.connected"))
-                                  + "  ·  " + currentCard.strength + "%"
-                                  + (currentCard.net && currentCard.net.is5GHz ? "  ·  5 GHz" : "")
-                            font.family: Config.theme.font
-                            font.pixelSize: Styling.fontSize(-1)
-                            color: Styling.srItem("primary")
-                            opacity: 0.8
-                            elide: Text.ElideRight
+                            spacing: 6
+
+                            Rectangle {
+                                Layout.preferredHeight: 18
+                                Layout.preferredWidth: statusChipText.implicitWidth + 12
+                                radius: 9
+                                color: Qt.alpha(currentCard.cardInk, 0.16)
+
+                                Text {
+                                    id: statusChipText
+                                    anchors.centerIn: parent
+                                    text: NetworkService.wifiStatus === "limited" ? I18n.t("wifi.limited") : I18n.t("wifi.connected")
+                                    font.family: Config.theme.font
+                                    font.pixelSize: 10
+                                    font.weight: Font.DemiBold
+                                    color: currentCard.cardInk
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredHeight: 18
+                                Layout.preferredWidth: strengthChipText.implicitWidth + 10
+                                radius: 9
+                                color: Qt.alpha(currentCard.cardInk, 0.12)
+
+                                Text {
+                                    id: strengthChipText
+                                    anchors.centerIn: parent
+                                    text: currentCard.strength + "%"
+                                    font.family: Config.theme.font
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    color: currentCard.cardInk
+                                }
+                            }
+
+                            Rectangle {
+                                visible: Boolean(currentCard.net)
+                                Layout.preferredHeight: 18
+                                Layout.preferredWidth: bandChipText.implicitWidth + 10
+                                radius: 9
+                                color: Qt.alpha(currentCard.cardInk, 0.12)
+
+                                Text {
+                                    id: bandChipText
+                                    anchors.centerIn: parent
+                                    text: (currentCard.net && currentCard.net.is5GHz) ? "5 GHz" : "2.4 GHz"
+                                    font.family: Config.theme.font
+                                    font.pixelSize: 10
+                                    font.weight: Font.Medium
+                                    color: currentCard.cardInk
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        radius: 16
+                        color: Qt.alpha(currentCard.cardInk, disconnectArea.containsMouse ? 0.24 : 0.12)
+                        scale: disconnectArea.pressed ? 0.92 : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: Icons.wifiX
+                            font.family: Icons.font
+                            font.pixelSize: 16
+                            color: currentCard.cardInk
+                        }
+
+                        MouseArea {
+                            id: disconnectArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: NetworkService.disconnectWifiNetwork()
+                        }
+
+                        StyledToolTip {
+                            show: disconnectArea.containsMouse
+                            tooltipText: I18n.t("wifi.disconnect")
                         }
                     }
                 }
