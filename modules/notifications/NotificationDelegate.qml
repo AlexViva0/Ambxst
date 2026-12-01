@@ -34,6 +34,30 @@ Item {
 
     signal destroyRequested
 
+    // Vista previa grande para imágenes horizontales (capturas, etc.)
+    readonly property bool showDetails: onlyNotification || expanded
+    readonly property string previewSource: {
+        if (!latestNotification)
+            return "";
+        const original = latestNotification.image || "";
+        if (original.startsWith("/"))
+            return "file://" + original;
+        // Quickshell envuelve rutas locales como image://icon//ruta: cargar el archivo directo
+        if (original.startsWith("image://icon//"))
+            return "file://" + original.substring("image://icon/".length);
+        return latestNotification.cachedImage || original;
+    }
+    readonly property real previewAspect: previewProbe.status === Image.Ready && previewProbe.implicitHeight > 0 ? previewProbe.implicitWidth / previewProbe.implicitHeight : 0
+    readonly property bool hasWidePreview: previewSource !== "" && previewAspect > 1.25
+
+    Image {
+        id: previewProbe
+        visible: false
+        asynchronous: true
+        source: root.previewSource
+        onStatusChanged: if (status === Image.Error && latestNotification && source != latestNotification.cachedImage) source = latestNotification.cachedImage || ""
+    }
+
     implicitHeight: mainNotificationColumn.implicitHeight
 
     function destroyWithAnimation() {
@@ -117,8 +141,7 @@ Item {
                 RowLayout {
                     id: mainContentRow
                     Layout.fillWidth: true
-                    implicitHeight: Math.max(onlyNotification ? 48 : 32, textColumn.implicitHeight)
-                    height: implicitHeight
+                    Layout.preferredHeight: Math.max(onlyNotification ? 48 : 32, textColumn.implicitHeight)
                     spacing: 8
                     visible: onlyNotification
 
@@ -137,7 +160,7 @@ Item {
                             radius: Styling.radius(4)
                             appName: latestNotification ? latestNotification.appName : ""
                             appIcon: latestNotification ? (latestNotification.cachedAppIcon || latestNotification.appIcon) : ""
-                            image: latestNotification ? (latestNotification.cachedImage || latestNotification.image) : ""
+                            image: root.hasWidePreview ? "" : (latestNotification ? (latestNotification.cachedImage || latestNotification.image) : "")
                             summary: latestNotification ? latestNotification.summary : ""
                             urgency: latestNotification ? latestNotification.urgency : NotificationUrgency.Normal
                         }
@@ -177,8 +200,8 @@ Item {
                                         font.underline: latestNotification && latestNotification.urgency == NotificationUrgency.Critical && onlyNotification
                                         color: latestNotification && latestNotification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Styling.srItem("overprimary")
                                         elide: Text.ElideRight
-                                        maximumLineCount: 1
-                                        wrapMode: Text.NoWrap
+                                        maximumLineCount: onlyNotification ? 4 : 1
+                                        wrapMode: onlyNotification ? Text.WordWrap : Text.NoWrap
                                         verticalAlignment: Text.AlignVCenter
                                     }
 
@@ -200,17 +223,26 @@ Item {
                                         maximumLineCount: 1
                                         wrapMode: Text.NoWrap
                                         verticalAlignment: Text.AlignVCenter
-                                        visible: text !== "" && !root.appNameAlreadyShown
+                                        visible: text !== "" && !root.appNameAlreadyShown && !onlyNotification
                                     }
                                 }
 
                                 // Timestamp a la derecha
                                 Text {
                                     id: timestampText
-                                    text: latestNotification ? NotificationUtils.getFriendlyNotifTimeString(latestNotification.time, I18n.t) : ""
+                                    // En modo detalle el nombre de la app va junto a la hora para dejar todo el ancho al título
+                                    text: {
+                                        if (!latestNotification)
+                                            return "";
+                                        const time = NotificationUtils.getFriendlyNotifTimeString(latestNotification.time, I18n.t);
+                                        const app = (onlyNotification && !root.appNameAlreadyShown) ? (latestNotification.appName || "") : "";
+                                        return [app, time].filter(t => t && t.length > 0).join(" • ");
+                                    }
+                                    Layout.maximumWidth: parent.width * 0.4
+                                    elide: Text.ElideRight
                                     font.family: Config.theme.font
-                                    font.pixelSize: Config.theme.fontSize
-                                    font.weight: Font.Bold
+                                    font.pixelSize: Styling.fontSize(-2)
+                                    font.weight: Font.DemiBold
                                     color: latestNotification && latestNotification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.outline
                                     verticalAlignment: Text.AlignVCenter
                                     visible: text !== ""
@@ -226,7 +258,9 @@ Item {
                                 font.weight: latestNotification && latestNotification.urgency == NotificationUrgency.Critical ? Font.Bold : Font.Normal
                                 color: latestNotification && latestNotification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.overBackground
                                 wrapMode: onlyNotification ? Text.Wrap : Text.NoWrap
-                                maximumLineCount: onlyNotification ? 3 : 1
+                                maximumLineCount: onlyNotification ? 14 : 1
+                                lineHeight: 1.1
+                                opacity: 0.9
                                 elide: Text.ElideRight
                                 visible: onlyNotification || text !== ""
                             }
@@ -260,14 +294,14 @@ Item {
 
                         NotificationAppIcon {
                             id: groupedAppIcon
-                            Layout.preferredWidth: expanded ? 48 : 32
-                            Layout.preferredHeight: expanded ? 48 : 32
+                            Layout.preferredWidth: expanded ? 44 : 32
+                            Layout.preferredHeight: expanded ? 44 : 32
                             Layout.alignment: Qt.AlignTop
-                            size: expanded ? 48 : 32
+                            size: expanded ? 44 : 32
                             radius: Styling.radius(4)
                             appName: latestNotification ? latestNotification.appName : ""
                             appIcon: latestNotification ? (latestNotification.cachedAppIcon || latestNotification.appIcon) : ""
-                            image: latestNotification ? (latestNotification.cachedImage || latestNotification.image) : ""
+                            image: (expanded && root.hasWidePreview) ? "" : (latestNotification ? (latestNotification.cachedImage || latestNotification.image) : "")
                             summary: latestNotification ? latestNotification.summary : ""
                             urgency: latestNotification ? latestNotification.urgency : NotificationUrgency.Normal
                         }
@@ -292,7 +326,9 @@ Item {
                                         spacing: 4
 
                                         Text {
-                                            Layout.maximumWidth: parent.width * 0.7
+                                            Layout.fillWidth: true
+                                            wrapMode: Text.Wrap
+                                            maximumLineCount: 4
                                             text: root.summary || (latestNotification ? latestNotification.summary : "")
                                             font.family: Config.theme.font
                                             font.pixelSize: Config.theme.fontSize
@@ -305,11 +341,11 @@ Item {
                                         Text {
                                             text: latestNotification ? NotificationUtils.getFriendlyNotifTimeString(latestNotification.time, I18n.t) : ""
                                             font.family: Config.theme.font
-                                            font.pixelSize: Config.theme.fontSize
-                                            font.weight: Font.Bold
+                                            font.pixelSize: Styling.fontSize(-2)
+                                            font.weight: Font.DemiBold
                                             color: latestNotification && latestNotification.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.outline
                                             visible: text !== ""
-                                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                            Layout.alignment: Qt.AlignRight | Qt.AlignTop
                                         }
                                     }
 
@@ -329,7 +365,9 @@ Item {
                                                 font.weight: modelData.urgency == NotificationUrgency.Critical ? Font.Bold : Font.Normal
                                                 color: modelData.urgency == NotificationUrgency.Critical ? Colors.criticalText : Colors.overBackground
                                                 wrapMode: Text.Wrap
-                                                maximumLineCount: 3
+                                                maximumLineCount: 14
+                                                lineHeight: 1.1
+                                                opacity: 0.9
                                                 elide: Text.ElideRight
                                                 visible: text.length > 0
                                             }
@@ -395,6 +433,32 @@ Item {
             }
         }
 
+        // Vista previa grande (solo con detalle visible)
+        StyledRect {
+            id: previewFrame
+            variant: "common"
+            width: parent.width
+            height: visible ? Math.min(180, Math.round(width / Math.max(root.previewAspect, 1))) : 0
+            visible: root.showDetails && root.hasWidePreview
+            radius: Styling.radius(-2)
+
+            ClippingRectangle {
+                anchors.fill: parent
+                radius: previewFrame.radius
+                color: "transparent"
+
+                Image {
+                    anchors.fill: parent
+                    source: previewFrame.visible ? previewProbe.source : ""
+                    sourceSize.width: 860
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    smooth: true
+                    mipmap: true
+                }
+            }
+        }
+
         // Botones de acción (para notificaciones individuales o expandidas)
         Item {
             id: actionButtonsContainer
@@ -429,7 +493,7 @@ Item {
                                 anchors.fill: parent
                                 visible: parent.isCritical
                                 color: parent.parent.hovered ? Qt.lighter(Colors.criticalRed, 1.3) : Colors.criticalRed
-                                radius: Styling.radius(4)
+                                radius: height / 2
 
                                 Behavior on color {
                                     enabled: Config.animDuration > 0
@@ -444,7 +508,7 @@ Item {
                                 anchors.fill: parent
                                 visible: !parent.isCritical
                                 variant: parent.parent.pressed ? "primary" : (parent.parent.hovered ? "focus" : "common")
-                                radius: Styling.radius(4)
+                                radius: height / 2
                             }
                         }
 

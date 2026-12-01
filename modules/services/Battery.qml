@@ -48,6 +48,8 @@ Singleton {
         }
 
         if (!available || isPluggedIn) {
+            // Cargando o sin batería: el aviso ya no aplica
+            clearBatteryAlerts(false);
             lastBatteryAlertThreshold = 0;
             return;
         }
@@ -56,9 +58,14 @@ Singleton {
         const lowThreshold = Math.max(11, Math.min(50, Config.performance.batteryLowThreshold ?? 20));
         const threshold = roundedPercentage <= 10 ? 10 : (roundedPercentage <= lowThreshold ? lowThreshold : 0);
         if (threshold === 0) {
+            clearBatteryAlerts(false);
             lastBatteryAlertThreshold = 0;
             return;
         }
+
+        // Ya no es crítica: quitar el aviso de batería crítica
+        if (threshold > 10)
+            clearBatteryAlerts(true);
 
         if (threshold === lastBatteryAlertThreshold) {
             return;
@@ -66,6 +73,13 @@ Singleton {
 
         sendBatteryAlert(threshold, roundedPercentage);
         lastBatteryAlertThreshold = threshold;
+    }
+
+    // Descarta los avisos de batería (solo los críticos si onlyCritical)
+    function clearBatteryAlerts(onlyCritical) {
+        const ids = Notifications.list.filter(n => n && n.replaceKey === "battery-low-alert" && (!onlyCritical || n.summary === "Critical battery")).map(n => n.id);
+        if (ids.length > 0)
+            Notifications.discardNotifications(ids);
     }
 
     function sendBatteryAlert(threshold, roundedPercentage) {
@@ -127,4 +141,12 @@ Singleton {
     }
 
     Component.onCompleted: Qt.callLater(root.evaluateBatteryAlert)
+
+    // Re-evaluar tras arrancar: las notificaciones guardadas se cargan después
+    // y pueden traer un aviso viejo que ya no aplica.
+    Timer {
+        interval: 4000
+        running: true
+        onTriggered: root.evaluateBatteryAlert()
+    }
 }

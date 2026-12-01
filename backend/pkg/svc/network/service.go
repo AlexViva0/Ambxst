@@ -3,6 +3,7 @@ package network
 import (
 	"bufio"
 	"encoding/json"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -67,7 +68,7 @@ func (s *Service) snapshot() state {
 	st := state{}
 
 	// device statuses + connectivity
-	out, _ := exec.Command("sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g").Output()
+	out, _ := nmCommand("sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g").Output()
 	lines := strings.Fields(string(out))
 	if len(lines) > 0 {
 		conn := lines[len(lines)-1]
@@ -103,19 +104,19 @@ func (s *Service) snapshot() state {
 	}
 
 	// active connection name
-	if out, err := exec.Command("sh", "-c", "nmcli -t -f NAME c show --active | head -1").Output(); err == nil {
+	if out, err := nmCommand("sh", "-c", "nmcli -t -f NAME c show --active | head -1").Output(); err == nil {
 		st.NetworkName = strings.TrimSpace(string(out))
 	}
 
 	// strength of in-use AP
-	if out, err := exec.Command("sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi | awk '/^\\*/{if (NR!=1) {print $2}}'").Output(); err == nil {
+	if out, err := nmCommand("sh", "-c", "nmcli -f IN-USE,SIGNAL,SSID device wifi | awk '/^\\*/{if (NR!=1) {print $2}}'").Output(); err == nil {
 		if v, convErr := strconv.Atoi(strings.TrimSpace(string(out))); convErr == nil {
 			st.Strength = v
 		}
 	}
 
 	// radio
-	if out, err := exec.Command("nmcli", "radio", "wifi").Output(); err == nil {
+	if out, err := nmCommand("nmcli", "radio", "wifi").Output(); err == nil {
 		st.WifiEnabled = strings.TrimSpace(string(out)) == "enabled"
 	}
 
@@ -134,7 +135,7 @@ func (s *Service) networks(params json.RawMessage) (any, error) {
 }
 
 func (s *Service) listNetworks() []apEntry {
-	out, err := exec.Command("nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "device", "wifi").Output()
+	out, err := nmCommand("nmcli", "-g", "ACTIVE,SIGNAL,FREQ,SSID,BSSID,SECURITY", "device", "wifi").Output()
 	if err != nil {
 		return nil
 	}
@@ -241,6 +242,19 @@ func (s *Service) subscribe(sub *ipc.Subscriber) {
 }
 
 func atoi(s string) int {
-	v, _ := strconv.Atoi(strings.TrimSpace(s))
+	// nmcli may append units ("5180 MHz"); keep only the leading number.
+	f := strings.Fields(s)
+	if len(f) == 0 {
+		return 0
+	}
+	v, _ := strconv.Atoi(f[0])
 	return v
+}
+
+// nmCommand runs a command with a fixed C locale so nmcli prints "yes",
+// "connected", "enabled"... instead of translated strings ("sí", "conectado").
+func nmCommand(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	return cmd
 }

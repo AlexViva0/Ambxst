@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"ambxst/backend/pkg/ipc"
 )
@@ -39,6 +40,8 @@ type Service struct {
 
 	subsMu sync.Mutex
 	subs   []*ipc.Subscriber
+
+	pollOnce sync.Once
 }
 
 func NewService() *Service {
@@ -63,6 +66,8 @@ func (s *Service) Register(srv *ipc.Server) {
 
 func (s *Service) subscribe(sub *ipc.Subscriber) {
 	s.detect()
+	s.pollOnce.Do(func() { go s.pollExternalChanges() })
+	s.refreshProfile()
 	s.subsMu.Lock()
 	s.subs = append(s.subs, sub)
 	s.subsMu.Unlock()
@@ -232,6 +237,7 @@ func (s *Service) set(params json.RawMessage) (any, error) {
 
 func (s *Service) currentMethod(_ json.RawMessage) (any, error) {
 	s.detect()
+	s.refreshProfile()
 	b, cur, _ := s.snapshot()
 	if b == backendNone {
 		return map[string]any{"available": false}, nil
@@ -254,4 +260,54 @@ func (s *Service) available(_ json.RawMessage) (any, error) {
 		"backend":   b.String(),
 		"profiles":  list,
 	}, nil
+}
+
+// refreshProfile re-reads the active profile from the backend and reports
+// whether it changed. Other tools (asusd, powerprofilesctl, TLP) can change
+// the profile behind our back, e.g. when the charger is unplugged.
+func (s *Service) refreshProfile() bool {
+	s.mu.Lock()
+	b := s.b
+	s.mu.Unlock()
+	var cur string
+	switch b {
+	case backendPowerProfilesCtl:
+		out, err := s.execFn("powerprofilesctl", "get")
+		if err != nil {
+			return false
+		}
+		cur = strings.TrimSpace(string(out))
+	case backendTLP:
+		out, err := s.execFn("bash", "-c", "/sbin/tlp-stat -p 2>/dev/null | grep -i 'Active profile' | head -1")
+		if err != nil {
+			return false
+		}
+		cur = parseTLPProfile(string(out))
+	default:
+		return false
+	}
+	if cur == "" {
+		return false
+	}
+	s.mu.Lock()
+	changed := s.profile != cur
+	s.profile = cur
+	s.mu.Unlock()
+	return changed
+}
+
+func (s *Service) pollExternalChanges() {
+	t := time.NewTicker(3 * time.Second)
+	defer t.Stop()
+	for range t.C {
+		s.subsMu.Lock()
+		n := len(s.subs)
+		s.subsMu.Unlock()
+		if n == 0 {
+			continue
+		}
+		if s.refreshProfile() {
+			s.broadcast()
+		}
+	}
 }

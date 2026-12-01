@@ -131,9 +131,50 @@ Item {
             // Immediately show when mouse enters any notch area
             hideDelayTimer.stop();
             hoverActive = true;
+            hoverDashboardCloseTimer.stop();
+            hoverDashboardOpenTimer.restart();
         } else {
             // Delay hiding when mouse leaves
             hideDelayTimer.restart();
+            hoverDashboardOpenTimer.stop();
+            if (dashboardOpenedByHover)
+                hoverDashboardCloseTimer.restart();
+        }
+    }
+
+    // --- Dashboard al pasar el mouse por la isla ---
+    // Se abre tras una breve espera (para no dispararse al cruzar la isla de paso)
+    // y se cierra al sacar el mouse, solo si fue abierto por hover.
+    // No interfiere con notificaciones emergentes ni con el modo foco, que tienen su propia vista.
+    property bool dashboardOpenedByHover: false
+
+    Timer {
+        id: hoverDashboardOpenTimer
+        interval: 350
+        onTriggered: {
+            if (root.isMouseOverNotch && !root.screenNotchOpen && !root.hasActiveNotifications && !FocusService.active) {
+                Visibilities.setActiveModule("dashboard");
+                root.dashboardOpenedByHover = true;
+            }
+        }
+    }
+
+    Timer {
+        id: hoverDashboardCloseTimer
+        interval: 450
+        onTriggered: {
+            if (!root.isMouseOverNotch && root.dashboardOpenedByHover && root.screenVisibilities && root.screenVisibilities.dashboard)
+                Visibilities.setActiveModule("");
+            root.dashboardOpenedByHover = false;
+        }
+    }
+
+    Connections {
+        target: root.screenVisibilities
+        function onDashboardChanged() {
+            // Si se cerró (o se abrió) por otra vía, ya no es un dashboard "de hover"
+            if (!root.screenVisibilities.dashboard)
+                root.dashboardOpenedByHover = false;
         }
     }
 

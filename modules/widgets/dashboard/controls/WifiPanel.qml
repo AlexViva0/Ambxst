@@ -41,7 +41,7 @@ Item {
 
         header: Item {
             width: networkList.width
-            height: titlebar.height + 8
+            height: titlebar.height + 8 + (currentCard.visible ? currentCard.height + 8 : 0)
 
             PanelTitlebar {
                 id: titlebar
@@ -84,6 +84,64 @@ Item {
                     NetworkService.enableWifi(checked);
                     if (checked) {
                         NetworkService.rescanWifi();
+                    }
+                }
+            }
+
+            // Red actual: tarjeta fija arriba con el estado de la conexión
+            StyledRect {
+                id: currentCard
+                variant: "primary"
+                radius: Styling.radius(4)
+                width: root.contentWidth
+                height: 64
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: titlebar.bottom
+                anchors.topMargin: 8
+                visible: NetworkService.wifiStatus === "connected" || NetworkService.wifiStatus === "limited" || NetworkService.networkName !== ""
+
+                readonly property var net: NetworkService.active
+                readonly property int strength: net ? net.strength : NetworkService.networkStrength
+                readonly property string ssid: net ? net.ssid : NetworkService.networkName
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    spacing: 12
+
+                    Text {
+                        text: currentCard.strength > 80 ? Icons.wifiHigh : currentCard.strength > 55 ? Icons.wifiMedium : currentCard.strength > 30 ? Icons.wifiLow : Icons.wifiNone
+                        font.family: Icons.font
+                        font.pixelSize: 26
+                        color: Styling.srItem("primary")
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: currentCard.ssid
+                            font.family: Config.theme.font
+                            font.pixelSize: Config.theme.fontSize + 2
+                            font.weight: Font.Bold
+                            color: Styling.srItem("primary")
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: (NetworkService.wifiStatus === "limited" ? I18n.t("wifi.limited") : I18n.t("wifi.connected"))
+                                  + "  ·  " + currentCard.strength + "%"
+                                  + (currentCard.net && currentCard.net.is5GHz ? "  ·  5 GHz" : "")
+                            font.family: Config.theme.font
+                            font.pixelSize: Styling.fontSize(-1)
+                            color: Styling.srItem("primary")
+                            opacity: 0.8
+                            elide: Text.ElideRight
+                        }
                     }
                 }
             }

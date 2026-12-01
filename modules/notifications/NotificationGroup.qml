@@ -48,7 +48,17 @@ Item {
             root.expanded = true;
     }
     property bool popup: false
-    property real padding: 8
+    property real padding: 10
+
+    // Expansión temporal al pasar el mouse (con pequeña espera para no parpadear al hacer scroll)
+    property bool hoverExpanded: false
+    readonly property bool showFull: expanded || hoverExpanded
+
+    Timer {
+        id: hoverIntentTimer
+        interval: 280
+        onTriggered: root.hoverExpanded = hoverHandler.hovered
+    }
     implicitHeight: background.implicitHeight
 
     property real dragConfirmThreshold: 70
@@ -106,6 +116,12 @@ Item {
 
         onHoveredChanged: {
             if (hovered) {
+                hoverIntentTimer.restart();
+            } else {
+                hoverIntentTimer.stop();
+                root.hoverExpanded = false;
+            }
+            if (hovered) {
                 if (notificationGroup?.appName) {
                     Notifications.pauseGroupTimers(notificationGroup.appName);
                 }
@@ -155,7 +171,7 @@ Item {
         }
 
         clip: true
-        implicitHeight: expanded ? row.implicitHeight + padding * 2 : Math.max(56 + padding * 2, row.implicitHeight + padding * 2)
+        implicitHeight: showFull ? row.implicitHeight + padding * 2 : Math.max(56 + padding * 2, row.implicitHeight + padding * 2)
 
         Behavior on implicitHeight {
             enabled: Config.animDuration > 0
@@ -175,7 +191,7 @@ Item {
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: root.notificationCount === 1 ? 0 : (root.expanded ? 8 : 4)
+                spacing: root.notificationCount === 1 ? 0 : (root.showFull ? 10 : 6)
 
                 Behavior on spacing {
                     enabled: Config.animDuration > 0
@@ -205,12 +221,20 @@ Item {
                         Image {
                             mipmap: true
                             id: groupSmallAppIcon
-                            Layout.preferredWidth: 16
-                            Layout.preferredHeight: 16
-                            source: (notificationGroup && notificationGroup.appIcon !== "") ? "image://icon/" + notificationGroup.appIcon : ""
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
+                            source: {
+                                const icon = notificationGroup ? (notificationGroup.appIcon || "") : "";
+                                if (icon === "")
+                                    return "";
+                                if (icon.startsWith("/"))
+                                    return "file://" + icon;
+                                return icon.indexOf("://") > 0 ? icon : "image://icon/" + icon;
+                            }
+                            sourceSize: Qt.size(36, 36)
                             fillMode: Image.PreserveAspectFit
                             smooth: true
-                            visible: notificationGroup && notificationGroup.appIcon !== "" && root.validNotifications.some(n => n.image !== "")
+                            visible: source != "" && status !== Image.Error
                         }
                         Text {
                             text: Icons.info
@@ -235,10 +259,11 @@ Item {
                             id: timeText
                             Layout.rightMargin: 10
                             horizontalAlignment: Text.AlignLeft
-                            text: root.multipleNotifications ? "" : NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time, I18n.t)
+                            text: NotificationUtils.getFriendlyNotifTimeString(notificationGroup?.time, I18n.t)
                             font.family: Config.theme.font
-                            font.pixelSize: Config.theme.fontSize
-                            color: Colors.overBackground
+                            font.pixelSize: Styling.fontSize(-2)
+                            font.weight: Font.DemiBold
+                            color: Colors.outline
                             visible: text !== ""
                         }
                     }
@@ -247,7 +272,7 @@ Item {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         count: root.notificationCount
-                        expanded: root.expanded
+                        expanded: root.showFull
                         fontSize: topRow.fontSize
                         visible: root.multipleNotifications
                         onClicked: {
@@ -260,7 +285,7 @@ Item {
                     id: notificationsColumn
                     implicitHeight: contentHeight
                     Layout.fillWidth: true
-                    spacing: root.expanded ? 16 : 0
+                    spacing: root.showFull ? 14 : 0
                     interactive: false
                     cacheBuffer: 100
                     reuseItems: true
@@ -273,7 +298,7 @@ Item {
                         }
                     }
 
-                    model: expanded ? root.groupedNotifications : [
+                    model: root.showFull ? root.groupedNotifications : [
                         {
                             notifications: root.validNotifications,
                             isCompactGroup: true
@@ -285,8 +310,8 @@ Item {
                         required property var modelData
                         notifications: modelData.notifications || modelData
                         summary: modelData.summary || ""
-                        expanded: root.expanded
-                        onlyNotification: root.expanded ? (modelData.notifications ? modelData.notifications.length === 1 : modelData.length === 1) : false
+                        expanded: root.showFull
+                        onlyNotification: root.showFull ? (modelData.notifications ? modelData.notifications.length === 1 : modelData.length === 1) : false
                         appNameAlreadyShown: root.multipleNotifications
                         opacity: 1
                         visible: true

@@ -35,6 +35,12 @@ Item {
 
     property bool mediaHoverExpanded: false
 
+    // --- Modo foco (estilo isla con temporizador) ---
+    readonly property bool focusMode: FocusService.active && !hasActiveNotifications
+    readonly property bool focusPanelOpen: focusMode && expandedState && !(Config.notch.disableHoverExpansion ?? true)
+    readonly property real focusIslandHeight: 68
+    readonly property real focusPanelHeight: 246
+
     Timer {
         id: mediaHoverTimer
         interval: 1000
@@ -71,9 +77,18 @@ Item {
     readonly property real notificationMinWidth: expandedState ? 420 : 320
     readonly property real notificationContainerHeight: notificationView.implicitHeight + notificationPaddingTop + notificationPaddingBottom
 
-    implicitWidth: Math.round((hasActiveNotifications || mediaHoverExpanded) ? Math.max(notificationMinWidth + (notificationPadding * 2), mainRowContentWidth) : mainRowContentWidth)
+    implicitWidth: Math.round(focusMode ? (focusPanelOpen ? 620 : 480) : ((hasActiveNotifications || mediaHoverExpanded) ? Math.max(notificationMinWidth + (notificationPadding * 2), mainRowContentWidth) : mainRowContentWidth))
 
-    implicitHeight: hasActiveNotifications ? mainRowHeight + notificationContainerHeight : mainRowHeight
+    implicitHeight: focusMode ? focusIslandHeight + (focusPanelOpen ? focusPanelHeight : 0) : (hasActiveNotifications ? mainRowHeight + notificationContainerHeight : mainRowHeight)
+
+    Behavior on implicitHeight {
+        enabled: Config.animDuration > 0
+        NumberAnimation {
+            duration: Config.animDuration
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.1
+        }
+    }
 
     Behavior on implicitWidth {
         enabled: Config.animDuration > 0
@@ -129,9 +144,28 @@ Item {
     Item {
         anchors.fill: parent
 
+        FocusIsland {
+            id: focusIsland
+            visible: root.focusMode
+            width: parent.width
+            height: root.focusIslandHeight
+            anchors.top: parent.top
+        }
+
+        FocusPanel {
+            id: focusPanel
+            visible: root.focusPanelOpen
+            opacity: root.focusPanelOpen ? 1 : 0
+            width: parent.width
+            height: root.focusPanelHeight
+            anchors.top: focusIsland.bottom
+            Behavior on opacity { NumberAnimation { duration: 200 } }
+        }
+
         // mainRow container
         Row {
             id: mainRow
+            visible: !root.focusMode
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: isBottom ? undefined : parent.top
             anchors.bottom: isBottom ? parent.bottom : undefined
